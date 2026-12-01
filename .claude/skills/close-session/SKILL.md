@@ -1,6 +1,6 @@
 ---
 name: close-session
-description: Perform an end-of-session handoff for the Hive — update state, record decisions, close the log, flag archives, update app AI context, and spawn a developer for code comments.
+description: Perform an end-of-session handoff for the Hive — update state, record decisions, close the log, flag archives, update app AI context, spawn a developer for code comments, and spawn QA for a data-integrity audit of touched write paths.
 ---
 
 Perform an end-of-session handoff for the Hive. Work through these steps in order. Do not skip steps, even if a project had little activity.
@@ -75,7 +75,31 @@ Files to review:
 
 Spawn with `run_in_background: true`. Log the spawn in `mind/log.jsonl`. You do not need to wait for the result before proceeding to Step 8.
 
-## Step 8 — Report
+## Step 8 — Spawn QA for data-integrity audit
+
+Skip this step if no file changed this session touches a write path (API route handlers, DB queries or schema, migrations, client code that saves/deletes/syncs data, caches feeding saves). Pure styling, docs and read-only changes do not need it; say "skipped: no write paths touched".
+
+Otherwise, for each active project with such changes:
+- Read `workers/qa/CLAUDE.md` and `C:\Users\aonisor\.claude\skills\data-integrity-audit\SKILL.md` and `CHECKLIST.md` (same folder).
+- Generate a task slug `data-integrity-audit-<YYYYMMDD-HHMMSS>` and spawn a QA agent with `run_in_background: true`, using this prompt structure:
+
+```
+[full workers/qa/CLAUDE.md contents]
+
+[full data-integrity-audit SKILL.md and CHECKLIST.md contents]
+
+---TASK---
+slug: data-integrity-audit-<slug>
+output: projects/<project>/workspace/qa/data-integrity-audit-<slug>/
+context: none
+repo: <repo path from project.md>
+
+Run the data-integrity audit on the write paths touched by these files this session, plus every endpoint and client handler they connect to: <list of files with absolute paths>. Read-only: do not modify application code and do not commit. Reproduce only against disposable test data and clean it up. Write findings to summary.md in the output path using the skill's report format.
+```
+
+- Log the `spawn` in `mind/log.jsonl`. Do not wait for the result before Step 9; when it returns, surface any `data-loss` or `corruption` finding to the user in the report and add each one to `mind/state.md` under Blocked (or as a new Active task if the user wants it fixed now). Never state an `[inferred]` finding as fact — attribute it to the worker.
+
+## Step 9 — Report
 
 Output a structured summary:
 
@@ -85,4 +109,5 @@ Output a structured summary:
 **Blocked:** bullet list or "none"  
 **Archive candidates:** list or "none"  
 **Developer spawned for:** list of files sent for comment review, or "none"  
+**Data-integrity audit:** projects audited and any findings so far, or "skipped: no write paths touched"  
 **Next session should start with:** 2–3 bullets on where to pick up
